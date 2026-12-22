@@ -122,6 +122,7 @@ purpose-specific `value.yaml` from the project. The `helm_value_command` file is
 |----------------|---------------------------------------------------------------------------------------------|
 | copyValue      | sets the *key* to the *value*                                                               |
 | readExport     | sets the *key* to the CloudFormation export named *value*                                   |
+| readParameter  | sets the *key* to the string value of the SSM Parameter Store parameter named *value*       |
 | readSecretName | sets the *key* to the name of the secret defined by the CloudFormation export named *value* |
 
 As it reads the command line-by-line, it substitutes these variables
@@ -132,6 +133,10 @@ As it reads the command line-by-line, it substitutes these variables
 | INFRASTRUCTURE | The Infrastructure name              |
 | NAMESPACE      | The value of `inputs.namespace`      |
 | PURPOSE        | The value of `inputs.purpose`        |
+
+Use the full parameter name, for example `readParameter .global.apiUrl /${PURPOSE}/api/url`.
+The action adds no prefix. The deployment role needs `ssm:GetParameter` and permission to decrypt
+`SecureString` values. Decrypted values are passed to Helm in plaintext.
 
 #### Example
 
@@ -224,3 +229,32 @@ permissions:
   id-token: write
   packages: read
 ```
+
+## AWS Permissions
+
+The deployment role configured by `aws_role` must [trust GitHub's OIDC provider](https://github.com/aws-actions/configure-aws-credentials#oidc)
+for `sts:AssumeRoleWithWebIdentity`. Restrict the trust policy to the intended repository and branch or environment.
+
+Grant the deployment role the permissions below for the features you use.
+
+| When                                                                    | AWS permissions                                                                                                                                                          | Scope                                                                   |
+|-------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------|
+| Every run                                                               | `iam:ListRoleTags`                                                                                                                                                       | The deployment role itself, which must have an `Infrastructure` tag     |
+| Every run                                                               | `eks:DescribeCluster`                                                                                                                                                    | The target EKS cluster                                                  |
+| `readExport` or `readSecretName`                                        | `cloudformation:ListExports`                                                                                                                                             | All exports in the deployment region (`Resource: "*"`)                  |
+| `readParameter`                                                         | `ssm:GetParameter`                                                                                                                                                       | Each named SSM parameter                                                |
+| `readParameter` with a `SecureString`                                   | [`kms:Decrypt`](https://docs.aws.amazon.com/systems-manager/latest/userguide/secure-string-parameter-kms-encryption.html)                                                | The KMS key that encrypts the parameter                                 |
+| Pre-install or post-install CloudFormation template, including dry runs | `cloudformation:DescribeStacks`, `cloudformation:CreateChangeSet`, `cloudformation:DescribeChangeSet`, `cloudformation:DeleteChangeSet`, `cloudformation:DescribeEvents` | The corresponding pre-install or post-install stack and its change sets |
+| Executing a change set                                                  | `cloudformation:ExecuteChangeSet`                                                                                                                                        | The change set being deployed                                           |
+| Recreating a stack in `ROLLBACK_COMPLETE`, even during a dry run        | `cloudformation:DeleteStack`                                                                                                                                             | The affected stack                                                      |
+
+The [CloudFormation deployment action](https://github.com/aws-actions/aws-cloudformation-github-deploy/blob/v2/README.md#permissions)
+also needs permissions to manage the resources declared in your templates. Grant those permissions to the stack's
+execution role or, if the stack has no execution role, to the deployment role. Include `iam:PassRole` when a
+template passes an IAM role to an AWS service.
+
+`readSecretName` extracts a name from an exported ARN and needs no Secrets Manager permissions.
+[`sts:GetCallerIdentity`](https://docs.aws.amazon.com/STS/latest/APIReference/API_GetCallerIdentity.html) needs no explicit grant.
+
+Separately, [grant the deployment role access to the EKS cluster](https://docs.aws.amazon.com/eks/latest/userguide/create-kubeconfig.html).
+Helm needs Kubernetes permissions to manage release records and the resources defined by the chart.
