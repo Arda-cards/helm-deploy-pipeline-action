@@ -134,10 +134,6 @@ As it reads the command line-by-line, it substitutes these variables
 | NAMESPACE      | The value of `inputs.namespace`      |
 | PURPOSE        | The value of `inputs.purpose`        |
 
-Use the full parameter name, for example `readParameter .global.apiUrl /${PURPOSE}/api/url`.
-The action adds no prefix. The deployment role needs `ssm:GetParameter` and permission to decrypt
-`SecureString` values. Decrypted values are passed to Helm in plaintext.
-
 #### Example
 
 Assuming a Helm chart that needs `.Values.global.databaseURI` to contain the value available as the CloudFormation
