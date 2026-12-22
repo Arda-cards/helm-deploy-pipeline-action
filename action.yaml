@@ -187,10 +187,15 @@ runs:
 
         function readParameter (
           local name="${{ steps.get_infrastructure.outputs.name }}-${2}" value
+          set +xv
           if ! value="$(aws ssm get-parameter --name "${name}" --with-decryption --query Parameter.Value --output text)" || [ -z "${value}" ]; then
             echo "::error::SSM parameter ${name} unavailable or empty"
             exit 1
           fi
+          local masked_value="${value//'%'/'%25'}"
+          masked_value="${masked_value//$'\r'/'%0D'}"
+          masked_value="${masked_value//$'\n'/'%0A'}"
+          printf '::add-mask::%s\n' "${masked_value}"
           VALUE="${value}" yq -i "${1} = strenv(VALUE)" "${3}"
         )
 
