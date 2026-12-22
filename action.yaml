@@ -169,7 +169,7 @@ runs:
         parameter-overrides: "${{ steps.cloudformation_parameter.outputs.pre_install_parameter }}"
         tags: "[ { \"Key\":\"Infrastructure\", \"Value\":\"${{ steps.get_infrastructure.outputs.name }}\" } ]"
         template: "src/main/cloudformation/pre-install.cfn.yml"
-    - name: "Parametrize Helm values from CloudFormationExports"
+    - name: "Retrieve additional Helm values from AWS"
       id: helm_value
       shell: bash
       run: |
@@ -177,24 +177,38 @@ runs:
         set -u
 
         function readExport {
-          local value="$(aws cloudformation list-exports --query "Exports[?Name=='${{ steps.get_infrastructure.outputs.name }}-${2}'].Value" --output text)"
-          if [ -z "${value}" ]; then
-            echo "::error::CloudFormation export ${{ steps.get_infrastructure.outputs.name }}-${2} not found or empty"
+          local name="${{ steps.get_infrastructure.outputs.name }}-${2}" value
+          if ! value="$(aws cloudformation list-exports --query "Exports[?Name=='${name}'].Value" --output text)" || [ -z "${value}" ]; then
+            echo "::error::CloudFormation export ${name} not found or empty"
             exit 1
           fi
-          yq -i "${1} = \"${value}\"" "${3}"
+          VALUE="${value}" yq -i "${1} = strenv(VALUE)" "${3}"
         }
+
+        function readParameter (
+          local name="${{ steps.get_infrastructure.outputs.name }}-${2}" value
+          set +xv
+          if ! value="$(aws ssm get-parameter --name "${name}" --with-decryption --query Parameter.Value --output text)" || [ -z "${value}" ]; then
+            echo "::error::SSM parameter ${name} unavailable or empty"
+            exit 1
+          fi
+          local masked_value="${value//'%'/'%25'}"
+          masked_value="${masked_value//$'\r'/'%0D'}"
+          masked_value="${masked_value//$'\n'/'%0A'}"
+          printf '::add-mask::%s\n' "${masked_value}"
+          VALUE="${value}" yq -i "${1} = strenv(VALUE)" "${3}"
+        )
 
         # ARN for secret name:
         # arn:aws:secretsmanager:${region}:${account}:secret:${secret_name}-${version}
         function readSecretName {
-          local value="$(aws cloudformation list-exports --query "Exports[?Name=='${{ steps.get_infrastructure.outputs.name }}-${2}'].Value" --output text)"
-          if [ -z "${value}" ]; then
-            echo "::error::CloudFormation export ${{ steps.get_infrastructure.outputs.name }}-${2} not found or empty"
+          local name="${{ steps.get_infrastructure.outputs.name }}-${2}" value
+          if ! value="$(aws cloudformation list-exports --query "Exports[?Name=='${name}'].Value" --output text)" || [ -z "${value}" ]; then
+            echo "::error::CloudFormation export ${name} not found or empty"
             exit 1
           fi
           local secret_long_name=${value##*:secret:}
-          yq -i "${1} =\"${secret_long_name%-*}\"" "${3}"
+          VALUE="${secret_long_name%-*}" yq -i "${1} = strenv(VALUE)" "${3}"
         }
 
         file_name="${{ runner.temp }}/cloudFormation-values.yaml"
@@ -213,25 +227,28 @@ runs:
           PURPOSE="${{ inputs.purpose }}" \
           envsubst '${COMPONENT} ${INFRASTRUCTURE} ${NAMESPACE} ${PURPOSE}' <"${{ inputs.helm_value_command }}" |
           while read -r a k v; do
+            if [[ ${v} == \"*\" ]]; then
+              v="${v:1:-1}"
+            fi
             case $a in
               copyValue)
-                yq -i "${k} = \"${v}\"" ${file_name}
+                yq -i "${k} = \"${v}\"" "${file_name}"
               ;;
               readExport)
-                readExport $k $v ${file_name}
+                readExport "${k}" "${v}" "${file_name}"
+              ;;
+              readParameter)
+                readParameter "${k}" "${v}" "${file_name}"
               ;;
               readSecretName)
-                readSecretName $k $v ${file_name}
+                readSecretName "${k}" "${v}" "${file_name}"
               ;;
               *)
-                echo "::error::function $a unknown (readExport, readSecretName)"
+                echo "::error::function $a unknown (copyValue, readExport, readParameter, readSecretName)"
                 exit 1
               ;;
             esac
           done
-
-          echo "${file_name}:"
-          cat "${file_name}"
         fi
     - name: "Deploying ${{ inputs.chart_name }}:${{ inputs.chart_version }} for ${{ inputs.purpose }}"
       shell: bash

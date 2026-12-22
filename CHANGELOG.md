@@ -18,6 +18,12 @@ Categories, defined in [changemap.json](.github/clq/changemap.json):
   - `Fixed` for any bugfixes.
   - `Security` in case of vulnerabilities.
 
+## [4.2.0] - 2026-12-22
+
+### Added
+
+- Read Helm values from AWS Systems Manager Parameter Store by name with `readParameter`.
+
 ## [4.1.2] - 2026-09-18
 
 ### Fixed
