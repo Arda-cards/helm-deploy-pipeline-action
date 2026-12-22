@@ -24,10 +24,6 @@ Categories, defined in [changemap.json](.github/clq/changemap.json):
 
 - Read Helm values from AWS Systems Manager Parameter Store by name with `readParameter`.
 
-### Fixed
-
-- Retrieve secret name from the AWS Systems Manager Parameter Store instead of the Cfn export s.
-
 ## [4.1.2] - 2026-09-18
 
 ### Fixed

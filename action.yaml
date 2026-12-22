@@ -203,8 +203,8 @@ runs:
         # arn:aws:secretsmanager:${region}:${account}:secret:${secret_name}-${version}
         function readSecretName {
           local name="${{ steps.get_infrastructure.outputs.name }}-${2}" value
-          if ! value="$(aws ssm get-parameter --name "${name}" --with-decryption --query Parameter.Value --output text)" || [ -z "${value}" ]; then
-            echo "::error::SSM parameter ${name} unavailable or empty for secret"
+          if ! value="$(aws cloudformation list-exports --query "Exports[?Name=='${name}'].Value" --output text)" || [ -z "${value}" ]; then
+            echo "::error::CloudFormation export ${name} not found or empty"
             exit 1
           fi
           local secret_long_name=${value##*:secret:}
