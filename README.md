@@ -237,16 +237,20 @@ for `sts:AssumeRoleWithWebIdentity`. Restrict the trust policy to the intended r
 
 Grant the deployment role the permissions below for the features you use.
 
-| When                                                                    | AWS permissions                                                                                                                                                          | Scope                                                                   |
-|-------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------|
-| Every run                                                               | `iam:ListRoleTags`                                                                                                                                                       | The deployment role itself, which must have an `Infrastructure` tag     |
-| Every run                                                               | `eks:DescribeCluster`                                                                                                                                                    | The target EKS cluster                                                  |
-| `readExport` or `readSecretName`                                        | `cloudformation:ListExports`                                                                                                                                             | All exports in the deployment region (`Resource: "*"`)                  |
-| `readParameter`                                                         | `ssm:GetParameter`                                                                                                                                                       | Each named SSM parameter                                                |
-| `readParameter` with a `SecureString`                                   | [`kms:Decrypt`](https://docs.aws.amazon.com/systems-manager/latest/userguide/secure-string-parameter-kms-encryption.html)                                                | The KMS key that encrypts the parameter                                 |
-| Pre-install or post-install CloudFormation template, including dry runs | `cloudformation:DescribeStacks`, `cloudformation:CreateChangeSet`, `cloudformation:DescribeChangeSet`, `cloudformation:DeleteChangeSet`, `cloudformation:DescribeEvents` | The corresponding pre-install or post-install stack and its change sets |
-| Executing a change set                                                  | `cloudformation:ExecuteChangeSet`                                                                                                                                        | The change set being deployed                                           |
-| Recreating a stack in `ROLLBACK_COMPLETE`, even during a dry run        | `cloudformation:DeleteStack`                                                                                                                                             | The affected stack                                                      |
+| When                                                | AWS permissions                    | Scope                                                               |
+|-----------------------------------------------------|------------------------------------|---------------------------------------------------------------------|
+| Every run                                           | `iam:ListRoleTags`                 | The deployment role itself, which must have an `Infrastructure` tag |
+| Every run                                           | `eks:DescribeCluster`              | The target EKS cluster                                              |
+| `readExport` or `readSecretName`                    | `cloudformation:ListExports`       | All exports in the deployment region (`Resource: "*"`)              |
+| `readParameter`                                     | `ssm:GetParameter`                 | Each named SSM parameter                                            |
+| `readParameter` with a `SecureString`               | `kms:Decrypt`                      | The KMS key that encrypts the parameter                             |
+| Pre-install or post-install CloudFormation template | `cloudformation:DescribeStacks`    | The corresponding pre- or post-install stack and its change sets    |
+| Pre-install or post-install CloudFormation template | `cloudformation:CreateChangeSet`   | The corresponding pre- or post-install stack and its change sets    |
+| Pre-install or post-install CloudFormation template | `cloudformation:DescribeChangeSet` | The corresponding pre- or post-install stack and its change sets    |
+| Pre-install or post-install CloudFormation template | `cloudformation:DeleteChangeSet`   | The corresponding pre- or post-install stack and its change sets    |
+| Pre-install or post-install CloudFormation template | `cloudformation:DescribeEvents`    | The corresponding pre- or post-install stack and its change sets    |
+| Executing a change set                              | `cloudformation:ExecuteChangeSet`  | The change set being deployed                                       |
+| Recreating a stack in `ROLLBACK_COMPLETE`           | `cloudformation:DeleteStack`       | The affected stack                                                  |
 
 The [CloudFormation deployment action](https://github.com/aws-actions/aws-cloudformation-github-deploy/blob/v2/README.md#permissions)
 also needs permissions to manage the resources declared in your templates. Grant those permissions to the stack's
